@@ -42,6 +42,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - if: steps.gate.outputs.recent != '0' || github.event_name == 'workflow_dispatch'
-        uses: fabiocicerchia/carbon-badge@aa3353d87343f262add84321af37e4711f461bd1  # v0.8.0
+        uses: fabiocicerchia/carbon-badge@dfe5db1fd6136b24d54b55f8deabc123a1f64088  # v0.8.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
