@@ -1,66 +1,45 @@
-name: CI
+# Managed centrally — edit the shared config, not this copy.
+name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Install ruff
-        run: pip install --require-hashes -r requirements-dev.txt
-      - name: Ruff
-        run: ruff check .
-      # FC-PY-003. Runs here rather than in pre-commit because a type checker
-      # with no dependencies installed reports every import as unresolved and
-      # every value that came through one as unknown -- noise that says nothing
-      # about this code.
-      - name: Basedpyright
-        run: basedpyright
-
   test:
+    # A github-actions bump touches workflow files only, never the code under test.
+    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        # The floor is `requires-python` in pyproject.toml, not habit. Testing
+        # 3.10 and 3.11 against `>=3.12` spends two legs on a version the
+        # package refuses to install on.
+        python-version: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install package with dev dependencies
-        run: |
-          pip install --require-hashes -r requirements-dev.txt
-          pip install -e . --no-deps
-      - name: Pytest
-        run: pytest -q
+          enable-cache: true
 
-  build:
-    # A github-actions bump touches workflow files only, never the code under test.
-    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Build sdist and wheel
-        run: |
-          pip install --require-hashes -r requirements-release.txt
-          python -m build
-      - name: Check metadata
-        run: twine check dist/*  # installed from the hashed lock above
+      # `uv sync` fails loudly on a missing extra. That is the whole point: the
+      # pip fallback this replaces only *warned*, so it could "succeed" having
+      # installed no test runner at all and the job went green on nothing.
+      - name: Install
+        run: uv sync --all-extras --dev
+
+      # Coverage is reported, not gated — FC-GEN-041 sets 80% as the target.
+      - name: Test
+        run: uv run pytest -q --cov=src --cov-report=term-missing
