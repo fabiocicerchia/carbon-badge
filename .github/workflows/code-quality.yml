@@ -1,15 +1,25 @@
+# Managed centrally — edit the shared config, not this copy.
+#
+# A checkout and pre-commit, deliberately. This job used to run
+# editorconfig-checker, actionlint and typos as CI-only steps ahead of
+# pre-commit, fail-fast — so `pre-commit run --all-files` could not reproduce
+# the gate, and a typo meant none of the hooks ran at all. All three publish
+# official pre-commit hooks and now live in .pre-commit-config.yaml, which makes
+# `make lint` a true predictor of this workflow. Add a step here only for
+# something that genuinely has no hook.
 name: code-quality
 
 on:
   # No push trigger: the pull request already ran this on the identical
   # tree. What a merge cannot tell you, the schedule below can.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: code-quality-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,35 +28,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      # Lint the GitHub Actions workflows themselves.
-      - name: actionlint
-        uses: raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7  # v2.2.0
+      # No config means this job would go green having checked nothing — which
+      # is what 12 repos did for weeks. Missing config is a finding, not a pass.
+      - name: require a pre-commit config
+        run: test -f .pre-commit-config.yaml
 
-      # Enforce .editorconfig (indentation, EOL, trailing whitespace).
-      - name: editorconfig-checker
-        uses: editorconfig-checker/action-editorconfig-checker@51f63319f592f97930c73d9c46184d20bd206393  # v3.0.0
-        with:
-          # The action is pinned but the tool it downloads was not: it
-          # resolved `latest`, and editorconfig-checker v4.0.0 renamed its
-          # release assets from ec-* to editorconfig-checker-*. The action
-          # looks for `ec-linux-amd64*`, so every run started failing with
-          # "The binary 'ec-linux-amd64*' not found". v4 is a deliberate
-          # bump, not something a release should make for us.
-          version: v3.11.3
-
-      # The action above only downloads the binary and adds it to PATH;
-      # without this step nothing is ever checked.
-      - name: editorconfig
-        run: editorconfig-checker
-
-      # Catch common typos in code and docs.
-      - name: typos
-        uses: crate-ci/typos@276087d9a4f06398b3e04825487805e2d7375888  # master
-
-      # pre-commit runs the language-specific hooks defined in
-      # .pre-commit-config.yaml. It no-ops gracefully if none apply.
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with:
-          python-version: "3.x"
       - name: pre-commit
         uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd  # v3.0.1

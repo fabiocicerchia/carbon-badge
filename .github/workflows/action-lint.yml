@@ -1,0 +1,42 @@
+# Managed centrally — edit the shared config, not this copy.
+name: action-lint
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      # Was `raven-actions/action-lint@v2` — that repository returns 404, so the
+      # step could never resolve. Validating the metadata directly needs no
+      # third-party action and no supply-chain surface.
+      - name: Validate action metadata
+        run: |
+          python3 - <<'EOF'
+          import sys, yaml
+          with open("action.yml") as fh:
+              meta = yaml.safe_load(fh)
+          missing = [k for k in ("name", "description", "runs") if k not in meta]
+          if missing:
+              sys.exit(f"action.yml is missing required key(s): {', '.join(missing)}")
+          if "using" not in (meta.get("runs") or {}):
+              sys.exit("action.yml: runs.using is required")
+          print(f"action.yml OK — {meta['name']} ({meta['runs']['using']})")
+          EOF
+
+      # The README is this action's only documentation — keep its inputs table
+      # generated from action.yml rather than hand-maintained.
+      - name: Check README inputs are current
+        uses: bitflight-devops/github-action-readme-generator@4d0842a510ebe1c50c67af11190b86935c940843  # v2.1.4
+        with:
+          action: action.yml
+          readme: README.md
