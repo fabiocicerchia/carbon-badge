@@ -1,12 +1,21 @@
-name: Publish Image
+# Managed centrally — edit the shared config, not this copy.
+name: publish
 
-# Builds and pushes the multi-arch image to GHCR whenever a GitHub Release is
-# published — by release-please or manually.
+# Builds and pushes the multi-arch image to GHCR for a released tag.
+#
+# `docker-build.yml` is the per-push build: it proves the Dockerfile compiles
+# and publishes a `:sha` / branch tag. This one publishes the *release* tags
+# (`:X.Y.Z`, `:latest`) and runs once per release.
+#
+# If the first push of this package was made by hand from a laptop, GHCR grants
+# this repository's Actions only Read on it and the push 403s. Fix it on the
+# package's own settings page (Manage Actions access → this repo → Write); the
+# workflow cannot grant itself more than the package already allows.
 
 on:
   # A release published by release-please runs under GITHUB_TOKEN, and GitHub
-  # deliberately does not fire workflows from GITHUB_TOKEN events — so this
-  # trigger alone never ran. release.yml now calls this workflow directly via
+  # deliberately does not start workflows from GITHUB_TOKEN events — so this
+  # trigger alone never fires. release.yml calls this workflow directly via
   # workflow_call; the release trigger stays for releases cut by a human.
   release:
     types: [published]
@@ -28,7 +37,6 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
-  DOCKERHUB_IMAGE: docker.io/${{ github.repository }}
 
 jobs:
   publish:
@@ -42,22 +50,19 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.event.release.tag_name }}
 
+      # arm64 is emulated on the amd64 runner; without QEMU the arm64 leg of
+      # the build cannot execute a single RUN.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to Docker Hub
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
+      # Image tags carry no leading `v`; git tags do.
       - name: Compute version (strip leading v)
         id: ver
         env:
@@ -73,9 +78,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}
-            ${{ env.DOCKERHUB_IMAGE }}:${{ steps.ver.outputs.version }}
             ${{ env.IMAGE }}:latest
-            ${{ env.DOCKERHUB_IMAGE }}:latest
 
       # Keyless signing: cosign trades this job's OIDC token for a short-lived
       # Fulcio certificate, so there is no private key to store, rotate or leak.
@@ -83,10 +86,10 @@ jobs:
 
       # By digest, never by tag: a tag is mutable, so a signature attached to one
       # says nothing about the bytes a later puller receives. Every tag in this
-      # push shares the digest, so one signature covers all of them.
+      # push shares the digest, so one signature covers all of them — but only
+      # within one registry, so each registry the image lands in needs its own.
       - name: Sign the pushed digest
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           cosign sign --yes "${IMAGE}@${DIGEST}"
-          cosign sign --yes "${DOCKERHUB_IMAGE}@${DIGEST}"
