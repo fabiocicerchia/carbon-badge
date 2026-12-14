@@ -1,7 +1,10 @@
 # Managed centrally — edit the shared config, not this copy.
 name: publish
 
-# Builds and pushes the multi-arch image to GHCR for a released tag.
+# Builds and pushes the multi-arch image to GHCR for a released tag, and to
+# Docker Hub as well when DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are set. Without
+# them the Docker Hub half is skipped with a notice rather than failing: GHCR is
+# the registry every repo has, Docker Hub the one some of them add.
 #
 # `docker-build.yml` is the per-push build: it proves the Dockerfile compiles
 # and publishes a `:sha` / branch tag. This one publishes the *release* tags
@@ -25,6 +28,12 @@ on:
         description: Release tag to build.
         required: true
         type: string
+    # Optional on purpose. A caller that passes neither gets a GHCR-only push.
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -37,6 +46,7 @@ permissions:
 
 env:
   IMAGE: ghcr.io/${{ github.repository }}
+  DOCKERHUB_IMAGE: docker.io/${{ github.repository }}
 
 jobs:
   publish:
@@ -45,6 +55,9 @@ jobs:
       contents: read
       packages: write # push the image to GHCR
       id-token: write # keyless cosign signing via OIDC
+    env:
+      # Secrets cannot be tested in `if:`; an env var that is empty when unset can.
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -62,12 +75,34 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Log in to Docker Hub
+        if: env.DOCKERHUB_USERNAME != ''
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
       # Image tags carry no leading `v`; git tags do.
-      - name: Compute version (strip leading v)
+      - name: Compute version and tags
         id: ver
         env:
           TAG_NAME: ${{ inputs.tag || github.event.release.tag_name }}
-        run: echo "version=${TAG_NAME#v}" >> "$GITHUB_OUTPUT"
+        run: |
+          version=${TAG_NAME#v}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo 'tags<<EOF'
+            echo "$IMAGE:$version"
+            echo "$IMAGE:latest"
+            if [ -n "$DOCKERHUB_USERNAME" ]; then
+              echo "$DOCKERHUB_IMAGE:$version"
+              echo "$DOCKERHUB_IMAGE:latest"
+            fi
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+          if [ -z "$DOCKERHUB_USERNAME" ]; then
+            echo "::notice::DOCKERHUB_USERNAME not set — pushing to GHCR only."
+          fi
 
       - name: Build and push (multi-arch)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
@@ -76,9 +111,12 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ steps.ver.outputs.tags }}
+          # In-toto SLSA provenance and an SBOM, attached to the image index, so
+          # what was built and from what travels with the digest. max mode puts
+          # the materials and the build command in, not just the builder's name.
+          provenance: mode=max
+          sbom: true
 
       # Keyless signing: cosign trades this job's OIDC token for a short-lived
       # Fulcio certificate, so there is no private key to store, rotate or leak.
@@ -93,3 +131,17 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           cosign sign --yes "${IMAGE}@${DIGEST}"
+          if [ -n "$DOCKERHUB_USERNAME" ]; then
+            cosign sign --yes "${DOCKERHUB_IMAGE}@${DIGEST}"
+          fi
+
+      # Prove the signature verifies against this workflow's identity before
+      # anyone else tries: a signature nobody has verified is a hope.
+      - name: Verify the signature
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cosign verify \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/\\.github/workflows/" \
+            "${IMAGE}@${DIGEST}" > /dev/null

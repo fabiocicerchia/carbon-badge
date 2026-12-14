@@ -7,7 +7,7 @@
 | latest   | ✅        |
 | < latest | ❌        |
 
-Only the latest release of `fabiocicerchia-carbon-badge` receives security fixes.
+Only the latest release of `carbon-badge` receives security fixes.
 
 ## Reporting a vulnerability
 
