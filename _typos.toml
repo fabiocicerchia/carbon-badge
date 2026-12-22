@@ -11,6 +11,10 @@ extend-exclude = ["record/dist/"]
 extend-ignore-re = ["\\[[0-9a-f]{7,40}\\]"]
 
 [default.extend-words]
+# The vim modeline `set noet` (`noexpandtab`), quoted in AGENTS.md. Not "note".
+noet = "noet"
+# Neovim's `:enew`, which opens an empty buffer. Not a misspelt "new".
+enew = "enew"
 # "BA" is an EIA Balancing Authority code, not a misspelling of "by"/"be".
 ba = "ba"
 BA = "BA"
