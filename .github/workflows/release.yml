@@ -47,7 +47,7 @@ jobs:
       contents: write # create tags & releases
       pull-requests: write # open/update the release PR
     steps:
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848  # v5.0.1
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759  # v5.0.3
         id: release
         with:
           # Bumps `version` in pyproject.toml and maintains CHANGELOG.md.
@@ -156,7 +156,7 @@ jobs:
       pull-requests: write # open/update the release PR
     steps:
       # Same configuration as phase 1 — the two invocations must agree.
-      - uses: googleapis/release-please-action@21a2b05a5faf3c5fea4996318c611f7d506ce848  # v5.0.1
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759  # v5.0.3
         with:
           # A release PR opened with GITHUB_TOKEN is authored by
           # `github-actions[bot]`, which is not a repo collaborator: every
