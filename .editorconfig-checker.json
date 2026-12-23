@@ -1,6 +1,12 @@
 {
   "Exclude": [
-    "^LICENSE$"
+    "^LICENSE$",
+    "(^|/)specs/\\.atlas-specs\\.json$",
+    "^docs/index\\.html$",
+    "^requirements[a-z-]*\\.txt$",
+    "^record/dist/",
+    "^\\.github/workflows/proofhouse\\.yml$",
+    "(^|/)package\\.json$"
   ],
   "Disable": {
     "IndentSize": true
