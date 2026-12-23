@@ -152,7 +152,6 @@ repos:
       - id: ruff-format
         exclude: ^\.github/actions/
 
-
   # JavaScript / TypeScript. Biome rather than eslint: one binary, no plugin
   # matrix, no new entry in package.json. Through npx as a local hook — the
   # biomejs/pre-commit environment installs the wrapper without its platform
@@ -168,8 +167,6 @@ repos:
         # One biome over the whole file list: pre-commit otherwise splits it
         # across parallel npx processes that race on the same cache.
         require_serial: true
-
-
 
   # Shell. Picks up extensionless scripts by shebang, so `bin/` entrypoints and
   # other extensionless scripts are covered too.

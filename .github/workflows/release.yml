@@ -147,8 +147,6 @@ jobs:
       - name: Publish to PyPI (trusted publishing)
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
 
-
-
   # Publishing the draft creates the git tag that phase 2 anchors on. Last of
   # the asset jobs: if one fails the release stays a draft — a missing asset is
   # recoverable, a published release without it is not. A no-op when the
