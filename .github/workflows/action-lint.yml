@@ -36,7 +36,7 @@ jobs:
       # The README is this action's only documentation — keep its inputs table
       # generated from action.yml rather than hand-maintained.
       - name: Check README inputs are current
-        uses: bitflight-devops/github-action-readme-generator@4d0842a510ebe1c50c67af11190b86935c940843  # v2.1.4
+        uses: bitflight-devops/github-action-readme-generator@9277d5f4706178aaa0c87b7bf28852f5bea10558  # v2.2.1
         with:
           action: action.yml
           readme: README.md
