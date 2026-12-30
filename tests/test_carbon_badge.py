@@ -696,7 +696,8 @@ def test_serve_badge_endpoint_caches_and_404s() -> None:
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     try:
-        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/badge.json", timeout=5).read()  # nosec B310 — fixed http://127.0.0.1 URL
+        # Fixed http://127.0.0.1 URL.
+        body = urllib.request.urlopen(f"http://127.0.0.1:{port}/badge.json", timeout=5).read()  # nosec B310
         assert json.loads(body)["label"] == "CI carbon"
         urllib.request.urlopen(f"http://127.0.0.1:{port}/badge.json", timeout=5).read()  # nosec B310
         assert calls["n"] == 1  # second hit within ttl served from cache

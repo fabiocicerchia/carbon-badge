@@ -1,66 +1,123 @@
-name: CI
+# Managed centrally — edit the shared config, not this copy.
+#
+# Python tier CI, in the shape the fleet's python repos already ran: dependencies
+# from hash-locked requirements files (`pip install --require-hashes`), a type
+# check, the tests on every Python the package claims to support, and a build of
+# the sdist and wheel with their metadata checked.
+#
+# The matrix comes from `requires-python` in pyproject.toml, from its floor up to
+# PY_MAX: a package that says >=3.10 is tested on 3.10, not only on the newest
+# interpreter, which is where a claimed-but-broken version hides. Ruff is not
+# here — it is a pre-commit hook, so the `quality` job already runs it.
+name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  PY_MAX: "3.13"
+
 jobs:
-  lint:
+  versions:
+    # A github-actions bump touches workflow files only, never the code under test.
+    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.v.outputs.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # The runner's python3 (3.12) has tomllib; nothing to install.
+      - id: v
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, re, tomllib
+          top = int(os.environ["PY_MAX"].split(".")[1])
+          floor = 12
+          try:
+              with open("pyproject.toml", "rb") as f:
+                  spec = tomllib.load(f).get("project", {}).get("requires-python", "")
+              m = re.search(r">=\s*3\.(\d+)", spec)
+              if m:
+                  floor = int(m.group(1))
+          except FileNotFoundError:
+              pass
+          print("python=" + json.dumps([f"3.{n}" for n in range(min(floor, top), top + 1)]))
+          PY
+
+  # FC-PY-003. Here rather than in pre-commit because a type checker with no
+  # dependencies installed reports every import as unresolved — noise that says
+  # nothing about this code. Skipped, with a notice, where requirements-dev.txt
+  # does not pin basedpyright.
+  typecheck:
+    needs: versions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install ruff
-        run: pip install --require-hashes -r requirements-dev.txt
-      - name: Ruff
-        run: ruff check .
-      # FC-PY-003. Runs here rather than in pre-commit because a type checker
-      # with no dependencies installed reports every import as unresolved and
-      # every value that came through one as unknown -- noise that says nothing
-      # about this code.
       - name: Basedpyright
-        run: basedpyright
+        run: |
+          if ! grep -qs '^basedpyright==' requirements-dev.txt; then
+            echo "::notice::basedpyright is not pinned in requirements-dev.txt — type check skipped."
+            exit 0
+          fi
+          pip install --require-hashes -r requirements-dev.txt
+          basedpyright
 
   test:
+    needs: versions
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13"]
+        python-version: ${{ fromJSON(needs.versions.outputs.python) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install package with dev dependencies
+      # The lock first, then the package itself without its dependencies — so
+      # every installed version is the hashed one, not whatever resolves today.
+      # A repo without the lock fails here by name rather than testing against
+      # an unpinned install (FC-GEN-058: a verb that cannot run must fail).
+      - name: Install
         run: |
+          if [ ! -f requirements-dev.txt ]; then
+            echo "::error::requirements-dev.txt is missing — lock the test dependencies with hashes first."
+            exit 1
+          fi
           pip install --require-hashes -r requirements-dev.txt
           pip install -e . --no-deps
       - name: Pytest
         run: pytest -q
 
   build:
-    # A github-actions bump touches workflow files only, never the code under test.
-    if: ${{ !startsWith(github.head_ref, 'dependabot/github_actions/') }}
+    needs: versions
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.12"
+      # The same hashed toolchain release.yml builds with, so a package that
+      # builds here builds on release day.
       - name: Build sdist and wheel
         run: |
+          if [ ! -f requirements-release.txt ]; then
+            echo "::notice::No requirements-release.txt — not a distributed package, build skipped."
+            exit 0
+          fi
           pip install --require-hashes -r requirements-release.txt
           python -m build
-      - name: Check metadata
-        run: twine check dist/*  # installed from the hashed lock above
+          twine check dist/*  # installed from the hashed lock above

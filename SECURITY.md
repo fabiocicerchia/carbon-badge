@@ -1,19 +1,26 @@
 # Security Policy
 
-## Supported Versions
+<!-- BEGIN MANAGED — synced from repo-skeleton; edit it there, not here. -->
+
+## Supported versions
 
 | Version  | Supported |
 | -------- | --------- |
 | latest   | ✅        |
 | < latest | ❌        |
 
-## Reporting a Vulnerability
+Only the latest release of `carbon-badge` receives security fixes.
+
+## Reporting a vulnerability
 
 **Do not open a public issue for security problems.**
 
-Report privately via [GitHub Security Advisories](https://github.com/fabiocicerchia/carbon-badge/security/advisories/new):
-go to the repository's **Security** tab and click **Report a vulnerability**.
+Report privately through
+[GitHub Security Advisories](https://github.com/fabiocicerchia/carbon-badge/security/advisories/new)
+(preferred), or email **<info@fabiocicerchia.it>**.
 
-Please include a description, reproduction steps, and impact. You'll get an
-acknowledgement within a few days, and a fix or mitigation plan as soon as
-practical after triage.
+Please include a description, reproduction steps, and impact. We aim to
+acknowledge within 48 hours and to ship a fix or mitigation as soon as
+practical, keeping you updated along the way.
+
+<!-- END MANAGED — this project's own sections (a trust model, how to verify a release) go below. -->
